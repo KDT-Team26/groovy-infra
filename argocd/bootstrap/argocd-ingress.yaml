@@ -1,4 +1,11 @@
-# ArgoCD 웹훅(#193 B안) + ArgoCD UI 외부 접속용 Ingress.
+# ArgoCD 웹훅(#193 B안) 전용 Ingress.
+#
+# (#258) 원래는 이 Ingress에 `/` 경로로 ArgoCD UI/API도 같이 열어뒀었다 — 웹훅에 필요한
+# 인프라(ALB 그룹핑/서브도메인/인증서)가 UI 노출에 필요한 것과 동일해서 겸사겸사 열었던
+# 것인데, 그 결과 웹훅 하나만 필요했던 외부 노출 범위가 로그인 화면+전체 REST API까지
+# 넓어졌다. UI/API는 argocd-ingress-internal.yaml(internal ALB)로 옮기고, 여기는 GitHub가
+# 실제로 요청을 보내는 /api/webhook 하나만 남긴다. 아래 inbound-cidrs로 GitHub 발신 IP가
+# 아닌 요청은 ALB 보안그룹 단계에서부터 차단한다.
 #
 # 이 레포의 GitOps 관리 대상(argocd/apps/*)이 아니라 install-argocd.sh 가 kubectl apply 로
 # 직접 적용하는 부트스트랩 리소스다 — ci-readonly-rbac.yaml, external-secrets-clustersecretstore.yaml
@@ -39,16 +46,9 @@ spec:
       http:
         paths:
           # GitHub push 웹훅 — argocd-secret 의 webhook.github.secret 으로 서명 검증.
+          # (#258) ArgoCD UI/API 경로(/)는 argocd-ingress-internal.yaml 로 이전했다.
           - path: /api/webhook
             pathType: Exact
-            backend:
-              service:
-                name: argocd-server
-                port:
-                  number: 80
-          # ArgoCD UI/API — ArgoCD 자체 로그인(admin/SSO)으로 보호됨.
-          - path: /
-            pathType: Prefix
             backend:
               service:
                 name: argocd-server
