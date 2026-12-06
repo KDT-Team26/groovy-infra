@@ -1,0 +1,49 @@
+# (#258) ArgoCD UI/API 전용 internal ALB.
+#
+# argocd-ingress.yaml(퍼블릭, /api/webhook 전용)에서 분리한 "/" 경로가 여기로 온다.
+# scheme: internal 이므로 AWS Load Balancer Controller 가 이 Ingress를 위해 만드는 ALB는
+# private subnet(terraform/network.tf 에서 kubernetes.io/role/internal-elb=1 태그가 붙은
+# groovy-private-subnet-a/b)에만 뜬다 — 인터넷 게이트웨이로 가는 라우팅 자체가 없어서,
+# VPC 내부(또는 VPC에 연결된 VPN/SSM 터널)가 아니면 애초에 이 ALB에 도달하는 경로가 없다.
+#
+# group.name 을 argocd-ingress.yaml(groovy-shared-alb, 퍼블릭)과 다르게 둬서 별도 ALB로
+# 분리한다 — 같은 그룹으로 묶으면 scheme 이 섞여 퍼블릭/내부가 다시 합쳐진다. 지금은 이
+# 그룹에 Ingress가 하나뿐이지만, 나중에 내부 전용으로 돌릴 다른 UI(예: Grafana)가 생기면
+# 같은 group.name 으로 묶어 internal ALB 하나를 공유할 수 있다.
+#
+# inbound-cidrs 로 VPC CIDR(var.vpc_cidr, terraform/variables.tf 기준 10.0.0.0/16)까지
+# 한 번 더 제한한다 — internal ALB라 인터넷에서는 원천적으로 도달 불가능하지만, VPC 안의
+# 다른 워크로드가 임의로 접근하는 것까지 막는 defense-in-depth. 팀 VPN/클라이언트 CIDR이
+# 생기면 이 목록에 추가한다(아직 VPN은 구축되지 않음 — 현재는 VPC 내부 리소스 또는
+# `kubectl port-forward svc/argocd-server -n argocd`로만 접근 가능).
+#
+# TLS는 생략한다 — 트래픽이 VPC 내부로 한정되고, argocd-server 는 이미 server.insecure로
+# 평문 HTTP를 서빙 중이라(argocd-cmd-params-cm.yaml) 같은 백엔드를 그대로 재사용한다.
+# 프라이빗 CA 인증서가 필요해지면 그때 HTTPS 리스너를 추가한다.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd-server-internal
+  namespace: argocd
+  annotations:
+    kubernetes.io/ingress.class: alb
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+    alb.ingress.kubernetes.io/group.name: "groovy-internal-alb"
+    # terraform/variables.tf 의 var.vpc_cidr 기본값. VPC CIDR을 바꾸면 같이 갱신해야 한다.
+    alb.ingress.kubernetes.io/inbound-cidrs: "10.0.0.0/16"
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: argocd-server
+                port:
+                  number: 80

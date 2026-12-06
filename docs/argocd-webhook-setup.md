@@ -1,6 +1,8 @@
 # ArgoCD 웹훅 + 그라파나/ArgoCD UI 외부 노출 (#193 B안) — 적용 순서
 
-**상태: 코드만 준비됨. 커밋·terraform apply·kubectl apply·GitHub 웹훅 등록 전부 미실행.**
+**상태: 적용 완료.** 아래 적용 순서대로 terraform apply/kubectl apply/GitHub 웹훅 등록까지
+모두 반영됐다. 다만 ArgoCD UI/API를 웹훅과 같은 퍼블릭 Ingress에 열어둔 부분은 이후 #258에서
+`/api/webhook` 전용으로 축소했다 — 현재 구조는 `docs/argocd-security-hardening.md` 참고.
 
 목적:
 1. 서비스 CI가 infra `main`에 bump 커밋을 push한 뒤, ArgoCD가 그걸 인지하는 데 걸리는
