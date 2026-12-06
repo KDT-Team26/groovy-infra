@@ -61,6 +61,10 @@ echo "[5/6] App of Apps(root-app.yaml) 등록 — 이후로는 이 Application�
 kubectl apply -n argocd -f "${BOOTSTRAP_DIR}/../root-app.yaml"
 
 echo
-echo "[6/6] 완료. UI 접근은 별도 터미널에서:"
-echo "  kubectl port-forward svc/argocd-server -n argocd 8080:443"
-echo "  https://localhost:8080  (admin / 위에서 출력된 초기 비밀번호)"
+echo "[6/6] 완료. UI 접근 방법 (#258 — ArgoCD UI/API는 더 이상 퍼블릭 ALB에 없음):"
+echo "  1) VPC 내부(또는 VPN/SSM 터널)에서: argocd-ingress-internal.yaml 적용 후 생성되는"
+echo "     internal ALB 호스트명으로 http 접속 (admin / 위에서 출력된 초기 비밀번호)"
+echo "  2) 그 외에는 포트포워딩: kubectl port-forward svc/argocd-server -n argocd 8080:443"
+echo "     https://localhost:8080"
+echo "  * argocd.groovy-team26.com (퍼블릭 ALB)은 /api/webhook 전용이며 GitHub 발신 IP가"
+echo "    아니면 ALB 보안그룹에서 차단된다 — UI는 여기로 접속되지 않는다."
